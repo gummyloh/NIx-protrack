@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { callClaude, AI_MODELS } from "@/lib/ai";
+import { requireProjectMember } from "@/lib/requireMember";
 
 // AI layer, phase 2: turns a raw field/engineering update into proposed
 // task and punch-item changes for a human to review. Nothing in this route
@@ -68,6 +69,9 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+
+  const denied = await requireProjectMember(token, projectId, supabaseAnonKey);
+  if (denied) return denied;
 
   const scopedClient = createClient(supabaseUrl, supabaseAnonKey, {
     auth: { persistSession: false, autoRefreshToken: false },

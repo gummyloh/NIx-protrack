@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { callClaude, AI_MODELS } from "@/lib/ai";
+import { requireProjectMember } from "@/lib/requireMember";
 import { AiScanResult } from "@/lib/types";
+import { supabaseAnonKey } from "@/lib/supabase";
 
 // POST /api/ai/procurement-scan
 //
@@ -77,6 +79,9 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+
+  const denied = await requireProjectMember(token, project_id, supabaseAnonKey, ["admin", "finance", "procurement"]);
+  if (denied) return denied;
 
   // Validate supported media types
   const supported = ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"];

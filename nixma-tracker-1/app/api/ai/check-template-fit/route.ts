@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { callClaude, AI_MODELS } from "@/lib/ai";
+import { requireProjectMember } from "@/lib/requireMember";
 
 // AI layer: catches the exact failure mode that produced the H090 bug --
 // a project cloned from the template inheriting tasks that don't actually
@@ -55,6 +56,9 @@ export async function POST(req: NextRequest) {
   if (!projectId) {
     return NextResponse.json({ ok: false, error: "project_id is required." }, { status: 400 });
   }
+
+  const denied = await requireProjectMember(token, projectId, supabaseAnonKey);
+  if (denied) return denied;
 
   const scopedClient = createClient(supabaseUrl, supabaseAnonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
