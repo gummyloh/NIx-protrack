@@ -48,12 +48,8 @@ export interface ReadResult {
   sheets: SheetRead[];
 }
 
-/**
- * Reads a BOM workbook. All the judgement (which sheets, where the header
- * is, what each cell means) is in bomImport.ts so it can be tested without
- * a browser; this only gets the cells out of the file.
- */
-export async function readBomFile(file: File): Promise<ReadResult> {
+/** Opens an .xlsx and returns every sheet as plain rows. */
+export async function readWorkbook(file: File): Promise<{ name: string; rows: unknown[][]; hidden: boolean }[]> {
   const ext = file.name.toLowerCase().split(".").pop();
   if (ext === "xls") {
     throw new Error("This is an old-format .xls file. Open it in Excel, choose File → Save As → Excel Workbook (.xlsx), and upload that.");
@@ -68,11 +64,19 @@ export async function readBomFile(file: File): Promise<ReadResult> {
   } catch {
     throw new Error("Couldn't open this file. If it's password-protected or still open in Excel, remove the password / close it and try again.");
   }
-  const sheets = readBomSheets(
-    wb.worksheets.map((ws) => ({ name: ws.name, rows: sheetRows(ws), hidden: ws.state !== "visible" }))
-  );
+  return wb.worksheets.map((ws) => ({ name: ws.name, rows: sheetRows(ws), hidden: ws.state !== "visible" }));
+}
+
+/**
+ * Reads a BOM workbook. All the judgement (which sheets, where the header
+ * is, what each cell means) is in bomImport.ts so it can be tested without
+ * a browser; this only gets the cells out of the file.
+ */
+export async function readBomFile(file: File): Promise<ReadResult> {
+  const workbook = await readWorkbook(file);
+  const sheets = readBomSheets(workbook);
   if (sheets.length === 0) {
-    const names = wb.worksheets.map((w) => `“${w.name}”`).join(", ");
+    const names = workbook.map((w) => `“${w.name}”`).join(", ");
     throw new Error(
       `Couldn't find a parts list in this file (looked in ${names}). A sheet needs a header row with a Description column plus Part No. or Qty.`
     );

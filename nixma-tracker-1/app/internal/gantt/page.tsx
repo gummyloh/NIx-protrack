@@ -6,7 +6,8 @@ import "../../frappe-gantt.css";
 import { supabase } from "@/lib/supabase";
 import { Task, DEPARTMENTS } from "@/lib/types";
 import { useProjectId, withProject } from "@/lib/useProjectId";
-import { computeStatus, STATUS_COLOR } from "@/lib/schedule";
+import { computeStatus, overallProgress, STATUS_COLOR } from "@/lib/schedule";
+import { daysUntil, shortDate, todayMYT } from "@/lib/dates";
 import { cascadeSchedule } from "@/lib/cascade";
 import { exportTasksPdf } from "@/lib/exportPdf";
 import { useTaskRealtime } from "@/lib/useTaskRealtime";
@@ -663,19 +664,8 @@ export default function GanttView() {
           >
             &larr; Dashboard
           </Link>
-          <h1 className="text-2xl font-semibold mt-1">Gantt Timeline</h1>
-          <p className="text-sm text-[var(--ink)]/60">
-            <strong>Click a bold group row</strong> to expand or collapse it.
-            On a leaf task: drag a bar to shift dates, drag the fill to update
-            % complete, or <strong>click</strong> to edit dates, % complete,
-            and notes directly. Downstream tasks shift automatically. Hold{" "}
-            <strong>Ctrl</strong> (or <strong>⌘</strong>) and scroll on the
-            chart to zoom the timeline from months down to weeks and days,
-            centered on your cursor.{" "}
-            <Link href={withProject("/internal/tasks", projectId)} className="underline hover:text-[var(--accent)]">
-              View as table &rarr;
-            </Link>
-          </p>
+          <h1 className="text-2xl font-semibold mt-1">Schedule</h1>
+          <Link href={withProject("/internal/tasks", projectId)} className="text-sm underline underline-offset-4">View as table</Link>
         </div>
         <div className="flex items-center gap-3 shrink-0">
           {saving && <span className="text-xs text-[var(--ink)]/50">Saving…</span>}
@@ -714,7 +704,19 @@ export default function GanttView() {
         </div>
       )}
 
-      <div className="mb-4 space-y-2">
+      {!loading && allTasks.length > 0 && <ProgressLine tasks={allTasks} />}
+      <details className="mb-4">
+        <summary className="cursor-pointer min-h-[44px] flex items-center text-sm font-medium underline underline-offset-4">Colours and how to edit</summary>
+          <p className="text-sm text-[var(--ink)]/60">
+            <strong>Click a bold group row</strong> to expand or collapse it.
+            On a leaf task: drag a bar to shift dates, drag the fill to update
+            % complete, or <strong>click</strong> to edit dates, % complete,
+            and notes directly. Downstream tasks shift automatically. Hold{" "}
+            <strong>Ctrl</strong> (or <strong>⌘</strong>) and scroll on the
+            chart to zoom the timeline from months down to weeks and days,
+            centered on your cursor.
+          </p>
+      <div className="mt-3 space-y-2">
         <div className="flex items-center flex-wrap gap-4 text-xs">
           <span className="text-[var(--ink)]/40 uppercase tracking-wide font-mono text-[10px]">
             Status (outline)
@@ -746,6 +748,7 @@ export default function GanttView() {
           ))}
         </div>
       </div>
+      </details>
 
       {loading ? (
         <p className="text-sm text-[var(--ink)]/50">Loading…</p>
@@ -905,5 +908,27 @@ export default function GanttView() {
         }
       `}</style>
     </main>
+  );
+}
+
+/** The project's one progress figure (weighted by task length), and how fresh it is. */
+function ProgressLine({ tasks }: { tasks: Task[] }) {
+  const leaf = tasks.filter((t) => !t.is_summary && t.is_active);
+  const { weightedPercent } = overallProgress(tasks);
+  const done = leaf.filter((t) => t.percent_complete >= 100).length;
+  const last = leaf.reduce((m, t) => ((t.updated_at ?? "") > m ? t.updated_at! : m), "");
+  const day = last ? todayMYT(new Date(last)) : "";
+  const old = day ? -daysUntil(day, todayMYT()) : 0;
+  return (
+    <div className="panel p-4 mb-4">
+      <div className="flex items-baseline justify-between gap-4">
+        <p className="text-3xl font-semibold font-mono-num">{weightedPercent}%</p>
+        <p className="text-sm text-[var(--ink)]/70">{done} of {leaf.length} tasks done</p>
+      </div>
+      <div className="mt-2 h-2 rounded-full bg-slate-200" role="progressbar" aria-label="Overall progress" aria-valuenow={weightedPercent} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-2 rounded-full bg-[var(--sidebar-active)]" style={{ width: `${weightedPercent}%` }} />
+      </div>
+      {old > 7 && <p className="mt-2 text-sm text-[#8a5a00]">Last updated {shortDate(day)}, {old} days ago. This figure is probably out of date.</p>}
+    </div>
   );
 }
