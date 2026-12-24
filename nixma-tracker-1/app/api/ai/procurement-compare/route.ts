@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { callClaude, AI_MODELS } from "@/lib/ai";
+import { requireProjectMember } from "@/lib/requireMember";
 import { ProcurementQuote, ProcurementSupplier } from "@/lib/types";
 
 // POST /api/ai/procurement-compare
@@ -75,6 +76,9 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+
+  const denied = await requireProjectMember(token, project_id, supabaseAnonKey, ["admin", "finance", "procurement"]);
+  if (denied) return denied;
 
   // Use user's scoped client -- RLS will reject if they're not a project member
   const scopedClient = createClient(supabaseUrl, supabaseAnonKey, {

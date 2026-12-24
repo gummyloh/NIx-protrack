@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { callClaude, AI_MODELS } from "@/lib/ai";
+import { requireProjectMember } from "@/lib/requireMember";
 
 // Phase 1 of the AI layer -- deliberately the smallest, lowest-risk piece:
 // read-only (never writes a task or punch item), internal-only (never
@@ -56,6 +57,9 @@ export async function POST(req: NextRequest) {
   if (!projectId) {
     return NextResponse.json({ ok: false, error: "project_id is required." }, { status: 400 });
   }
+
+  const denied = await requireProjectMember(token, projectId, supabaseAnonKey);
+  if (denied) return denied;
 
   const scopedClient = createClient(supabaseUrl, supabaseAnonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
