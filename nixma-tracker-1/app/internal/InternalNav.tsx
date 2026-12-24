@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { UserRole, ROLE_LABELS, roleToPerms } from "@/lib/internalAuth";
 import { useProjectId, withProject } from "@/lib/useProjectId";
+import { isFieldRole } from "@/lib/myWork";
 import {
   IconFolder,
   IconGauge,
@@ -97,6 +98,7 @@ export default function InternalNav({
   const pathname = usePathname();
   const projectId = useProjectId();
   const [project, setProject] = useState<ProjectRow | null>(null);
+  const [showMore, setShowMore] = useState(false);
 
   const isProjectsList = pathname === "/internal/projects";
 
@@ -130,6 +132,7 @@ export default function InternalNav({
         {
           label: "Overview",
           links: [
+            { label: "My Work", path: "/internal/my-work", icon: IconClipboardCheck },
             { label: "Dashboard", path: "/internal", icon: IconGauge },
             ...(isAdmin ? [{ label: "Portfolio", path: "/internal/portfolio", icon: IconGrid }] : []),
           ],
@@ -178,6 +181,16 @@ export default function InternalNav({
       ];
 
   const allLinks = groups.flatMap((g) => g.links);
+  // Shop-floor roles get a two-item menu; every other page sits behind "More".
+  const short = isFieldRole(role) && !isProjectsList;
+  const primary = allLinks.filter((l) => l.path === "/internal/my-work" || l.path === "/internal/projects").reverse();
+  const onOtherPage = short && !primary.some((l) => l.path === pathname);
+  const expanded = !short || showMore || onOtherPage;
+  const mainGroups: NavGroup[] = short ? [{ label: null, links: primary }] : groups;
+  const moreGroups: NavGroup[] = short && expanded
+    ? groups.map((g) => ({ ...g, links: g.links.filter((l) => !primary.includes(l)) })).filter((g) => g.links.length > 0)
+    : [];
+  const shownGroups = [...mainGroups, ...moreGroups];
   const userInitial = (userEmail || "?").trim().charAt(0).toUpperCase();
 
   return (
@@ -213,7 +226,7 @@ export default function InternalNav({
         )}
 
         <nav className="flex-1 overflow-y-auto px-3 pb-4 space-y-5">
-          {groups.map((group, i) => (
+          {shownGroups.map((group, i) => (
             <div key={i}>
               {group.label && (
                 <p className="px-2.5 mb-1.5 text-[10px] font-mono uppercase tracking-wide text-[var(--sidebar-muted)]">
@@ -245,6 +258,12 @@ export default function InternalNav({
               </div>
             </div>
           ))}
+          {short && !onOtherPage && (
+            <button onClick={() => setShowMore((v) => !v)} aria-expanded={expanded}
+              className="px-2.5 py-1.5 text-sm text-[var(--sidebar-ink)] underline underline-offset-4">
+              {expanded ? "Less" : "More"}
+            </button>
+          )}
         </nav>
 
         <div className="px-3 py-3 border-t border-[var(--sidebar-line)] space-y-2">
@@ -294,8 +313,8 @@ export default function InternalNav({
             Sign out
           </button>
         </div>
-        <nav className="flex items-center gap-1 overflow-x-auto px-3 pb-2.5 -mx-1">
-          {allLinks.map((l) => {
+        <nav className="flex items-center gap-1 overflow-x-auto px-3 pb-2.5">
+          {shownGroups.flatMap((g) => g.links).map((l) => {
             const href = withProject(l.path, projectId);
             const active = pathname === l.path;
             const LinkIcon = l.icon;
@@ -315,6 +334,12 @@ export default function InternalNav({
               </Link>
             );
           })}
+          {short && !onOtherPage && (
+            <button onClick={() => setShowMore((v) => !v)} aria-expanded={expanded}
+              className="shrink-0 px-2.5 py-1.5 text-xs text-[var(--sidebar-ink)] underline underline-offset-4">
+              {expanded ? "Less" : "More"}
+            </button>
+          )}
         </nav>
       </header>
     </>

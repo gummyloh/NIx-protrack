@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { ProjectRow } from "@/lib/types";
 import { withProject } from "@/lib/useProjectId";
 import { useInternalAuth } from "@/lib/internalAuth";
+import { isFieldRole } from "@/lib/myWork";
 
 interface DeletedProjectRow {
   id: string;
@@ -38,7 +39,7 @@ function slugify(s: string): string {
 }
 
 export default function ProjectsPage() {
-  const { isAdmin } = useInternalAuth();
+  const { isAdmin, role } = useInternalAuth();
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -522,7 +523,7 @@ export default function ProjectsPage() {
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <Link
-                  href={withProject("/internal", p.id)}
+                  href={withProject(isFieldRole(role) ? "/internal/my-work" : "/internal", p.id)}
                   className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4"
                 >
                   <div className="min-w-0">
