@@ -92,6 +92,7 @@ export default function FatPage() {
   const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
   const [loading, setLoading]     = useState(true);
   const [showNew, setShowNew]     = useState(false);
+  const [errorMsg, setErrorMsg]   = useState<string | null>(null);
 
   // New FAT form state
   const [form, setForm] = useState({
@@ -110,7 +111,7 @@ export default function FatPage() {
   useEffect(() => {
     async function load() {
       setLoading(true);
-      const [{ data: recs }, { data: projs }] = await Promise.all([
+      const [{ data: recs, error: recErr }, { data: projs }] = await Promise.all([
         supabase
           .schema("nixma")
           .from("fat_records")
@@ -122,6 +123,7 @@ export default function FatPage() {
           .select("id, name")
           .order("name"),
       ]);
+      if (recErr) setErrorMsg(`Could not load FAT records: ${recErr.message}`);
       setRecords(recs ?? []);
       setProjects(projs ?? []);
       setLoading(false);
@@ -138,7 +140,10 @@ export default function FatPage() {
       .select("*")
       .eq("fat_id", selected.id)
       .order("sort_order")
-      .then(({ data }) => setChecklist(data ?? []));
+      .then(({ data, error }) => {
+        if (error) setErrorMsg(`Could not load the checklist: ${error.message}`);
+        setChecklist(data ?? []);
+      });
   }, [selected]);
 
   // ── Create new FAT record ──────────────────────────────────────────────────
@@ -161,11 +166,15 @@ export default function FatPage() {
       })
       .select("*, project:projects(name)")
       .single();
-    if (error || !rec) return;
+    if (error || !rec) {
+      setErrorMsg(`FAT not created: ${error?.message ?? "no record returned"}`);
+      return;
+    }
 
     // Seed default checklist
     const items = DEFAULT_CHECKLIST.map((c) => ({ ...c, fat_id: rec.id, notes: null }));
-    await supabase.schema("nixma").from("fat_checklist_items").insert(items);
+    const { error: itemsErr } = await supabase.schema("nixma").from("fat_checklist_items").insert(items);
+    setErrorMsg(itemsErr ? `FAT created, but its checklist was not: ${itemsErr.message}` : null);
 
     setRecords((r) => [...r, rec]);
     setShowNew(false);
@@ -178,16 +187,24 @@ export default function FatPage() {
     const cycle: ChecklistItem["status"][] = ["pending", "ok", "fail", "na"];
     const next = cycle[(cycle.indexOf(item.status) + 1) % cycle.length];
     setChecklist((prev) => prev.map((c) => c.id === item.id ? { ...c, status: next } : c));
-    await supabase
+    const { error } = await supabase
       .schema("nixma")
       .from("fat_checklist_items")
       .update({ status: next })
       .eq("id", item.id);
+    if (error) {
+      setChecklist((prev) => prev.map((c) => c.id === item.id ? { ...c, status: item.status } : c));
+      setErrorMsg(`Not saved: ${error.message}`);
+      return;
+    }
+    setErrorMsg(null);
   }
 
   // ── Update FAT record status ───────────────────────────────────────────────
   async function updateFatStatus(id: string, status: FatStatus) {
-    await supabase.schema("nixma").from("fat_records").update({ status }).eq("id", id);
+    const { error } = await supabase.schema("nixma").from("fat_records").update({ status }).eq("id", id);
+    if (error) { setErrorMsg(`Not saved: ${error.message}`); return; }
+    setErrorMsg(null);
     setRecords((r) => r.map((rec) => rec.id === id ? { ...rec, status } : rec));
     if (selected?.id === id) setSelected((s) => s ? { ...s, status } : s);
   }
@@ -201,7 +218,9 @@ export default function FatPage() {
       actual_hours:  actual_hours  ? Number(actual_hours)  : null,
       actual_date:   actual_date   || null,
     };
-    await supabase.schema("nixma").from("fat_records").update(patch).eq("id", selected.id);
+    const { error } = await supabase.schema("nixma").from("fat_records").update(patch).eq("id", selected.id);
+    if (error) { setErrorMsg(`Not saved: ${error.message}`); return; }
+    setErrorMsg(null);
     setRecords((r) => r.map((rec) => rec.id === selected.id ? { ...rec, ...patch } : rec));
     setSelected((s) => s ? { ...s, ...patch } : s);
   }
@@ -220,6 +239,12 @@ export default function FatPage() {
 
   return (
     <main className="flex h-full overflow-hidden">
+      {errorMsg && (
+        <div role="alert" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] max-w-md rounded-lg bg-red-600 text-white text-xs px-4 py-3 shadow-lg flex items-start gap-3">
+          <span>{errorMsg}</span>
+          <button onClick={() => setErrorMsg(null)} aria-label="Dismiss" className="font-bold">×</button>
+        </div>
+      )}
       {/* ── Left: FAT record list ── */}
       <aside className="w-72 shrink-0 border-r border-[var(--line)] flex flex-col">
         <div className="px-4 py-3 border-b border-[var(--line)] flex items-center justify-between">
